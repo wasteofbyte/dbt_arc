@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snowflake + dbt architecture — visual explainer</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/space-grotesk@5/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5/400.css">
+<style>
+:root {
+  --bg-primary: #ffffff;
+  --bg-secondary: #f5f5f0;
+  --bg-tertiary: #eceae3;
+  --text-primary: #1a1a1a;
+  --text-secondary: #73726c;
+  --text-tertiary: #9c9a92;
+  --border-primary: rgba(0,0,0,0.4);
+  --border-secondary: rgba(0,0,0,0.3);
+  --border-tertiary: rgba(0,0,0,0.15);
+  --font-sans: "IBM Plex Sans", "Source Sans 3", sans-serif;
+  --font-head: "Space Grotesk", "IBM Plex Sans", sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", monospace;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --dbt-bg: #FAECE7; --dbt-line: #D85A30; --dbt-fg: #712B13; --dbt-strong: #993C1D;
+  --sf-bg: #E6F1FB;  --sf-line: #378ADD;  --sf-fg: #0C447C;  --sf-strong: #185FA5;
+  --hl-bg: #FAEEDA;  --hl-line: #EF9F27;  --hl-fg: #633806;
+  --ok-bg: #EAF3DE;  --ok-fg: #27500A;    --ok-line: #639922;
+  --bad-bg: #FCEBEB; --bad-fg: #791F1F;   --bad-line: #E24B4A;
+  --str: #3B6D11;
+  --glow-a: rgba(216,90,48,0.07); --glow-b: rgba(55,138,221,0.08); --grid: rgba(0,0,0,0.035);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-primary: #1a1a18; --bg-secondary: #242422; --bg-tertiary: #2c2c2a;
+    --text-primary: #e8e6de; --text-secondary: #9c9a92; --text-tertiary: #73726c;
+    --border-primary: rgba(255,255,255,0.4); --border-secondary: rgba(255,255,255,0.3); --border-tertiary: rgba(255,255,255,0.15);
+    --dbt-bg: rgba(216,90,48,0.18); --dbt-line: #F0997B; --dbt-fg: #F5C4B3; --dbt-strong: #F0997B;
+    --sf-bg: rgba(55,138,221,0.18);  --sf-line: #85B7EB; --sf-fg: #B5D4F4; --sf-strong: #85B7EB;
+    --hl-bg: rgba(239,159,39,0.2);   --hl-line: #EF9F27; --hl-fg: #FAC775;
+    --ok-bg: rgba(99,153,34,0.22);   --ok-fg: #C0DD97;   --ok-line: #97C459;
+    --bad-bg: rgba(226,75,74,0.22);  --bad-fg: #F7C1C1;  --bad-line: #F09595;
+    --str: #97C459;
+    --glow-a: rgba(216,90,48,0.10); --glow-b: rgba(55,138,221,0.12); --grid: rgba(255,255,255,0.03);
+  }
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: var(--font-sans); color: var(--text-primary); font-size: 16px; line-height: 1.7;
+  background:
+    radial-gradient(circle at 0% 0%, var(--glow-a), transparent 45%),
+    radial-gradient(circle at 100% 10%, var(--glow-b), transparent 45%),
+    linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 100% 28px,
+    var(--bg-primary);
+  background-attachment: fixed; min-height: 100vh;
+}
+.wrap { max-width: 840px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+h1 { font-family: var(--font-head); font-weight: 500; font-size: 34px; line-height: 1.15; letter-spacing: -0.01em; }
+h2 { font-family: var(--font-head); font-weight: 500; font-size: 22px; margin-bottom: 4px; }
+h3 { font-family: var(--font-head); font-weight: 500; font-size: 18px; }
+.kicker { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); letter-spacing: 0.04em; margin-bottom: 8px; }
+.sub { color: var(--text-secondary); margin-top: 8px; max-width: 640px; }
+.lead { color: var(--text-secondary); margin-bottom: 18px; max-width: 680px; }
+.legend { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 16px; font-size: 13px; color: var(--text-secondary); }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.lg-dbt::before { background: var(--dbt-line); } .lg-sf::before { background: var(--sf-line); } .lg-hl::before { background: var(--hl-line); }
+
+nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 28px 0 24px; padding-bottom: 16px; border-bottom: 0.5px solid var(--border-tertiary); }
+nav button, .btn, .pillbtn {
+  font-family: var(--font-sans); font-size: 13px; color: var(--text-primary); background: var(--bg-primary);
+  border: 0.5px solid var(--border-secondary); border-radius: 999px; padding: 6px 14px; cursor: pointer; transition: background .2s, border-color .2s;
+}
+nav button .n { font-family: var(--font-mono); color: var(--text-tertiary); margin-right: 6px; }
+nav button.on, .pillbtn.on { background: var(--text-primary); color: var(--bg-primary); border-color: var(--text-primary); }
+nav button.on .n { color: var(--bg-primary); opacity: .6; }
+nav button:hover:not(.on), .btn:hover, .pillbtn:hover:not(.on) { background: var(--bg-secondary); }
+.btn { border-radius: var(--radius-md); }
+.btn.primary { background: var(--text-primary); color: var(--bg-primary); border-color: var(--text-primary); }
+
+section { display: none; }
+section.active { display: block; }
+section.active > * { animation: rise .45s ease both; }
+section.active > *:nth-child(2) { animation-delay: .06s; } section.active > *:nth-child(3) { animation-delay: .12s; }
+section.active > *:nth-child(4) { animation-delay: .18s; } section.active > *:nth-child(5) { animation-delay: .24s; }
+section.active > *:nth-child(6) { animation-delay: .30s; } section.active > *:nth-child(7) { animation-delay: .36s; }
+.pop { animation: rise .35s ease both; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { section.active > *, .pop, .logline { animation: none !important; opacity: 1 !important; } }
+
+.card { background: var(--bg-primary); border: 0.5px solid var(--border-tertiary); border-radius: var(--radius-lg); padding: 18px 20px; margin-bottom: 16px; }
+.card.soft { background: var(--bg-secondary); border-color: transparent; }
+.label { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em; color: var(--text-tertiary); margin-bottom: 4px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 680px) { .grid2 { grid-template-columns: 1fr; } }
+.analogy { background: var(--hl-bg); border-left: 2px solid var(--hl-line); border-radius: 0; padding: 10px 14px; color: var(--hl-fg); font-size: 15px; }
+.analogy .label { color: var(--hl-fg); opacity: .75; }
+.tag { display: inline-block; font-family: var(--font-mono); font-size: 11px; padding: 2px 8px; border-radius: 999px; margin-right: 6px; }
+.tag.dbt { background: var(--dbt-bg); color: var(--dbt-fg); } .tag.sf { background: var(--sf-bg); color: var(--sf-fg); }
+.tag.gray { background: var(--bg-tertiary); color: var(--text-secondary); } .tag.hl { background: var(--hl-bg); color: var(--hl-fg); }
+.panel-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+p + p { margin-top: 8px; }
+.small { font-size: 14px; color: var(--text-secondary); }
+.mono { font-family: var(--font-mono); }
+
+pre.code {
+  font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6; background: var(--bg-secondary);
+  border: 0.5px solid var(--border-tertiary); border-radius: var(--radius-md); padding: 12px 14px; overflow-x: auto; white-space: pre; color: var(--text-primary);
+}
+.tk-j { color: var(--dbt-strong); } .tk-k { color: var(--sf-strong); } .tk-c { color: var(--text-tertiary); } .tk-s { color: var(--str); } .tk-y { color: var(--sf-strong); }
+.logline { opacity: 0; animation: fadein .3s ease forwards; } .logline.ok { color: var(--ok-fg); }
+@keyframes fadein { to { opacity: 1; } }
+
+svg { width: 100%; height: auto; display: block; }
+svg .t  { font-family: var(--font-sans); font-size: 14px; fill: var(--text-primary); }
+svg .th { font-family: var(--font-sans); font-size: 14px; font-weight: 500; fill: var(--text-primary); }
+svg .ts { font-family: var(--font-sans); font-size: 12px; fill: var(--text-secondary); }
+svg .arr { stroke: var(--text-tertiary); stroke-width: 1; fill: none; }
+.c-dbt > rect { fill: var(--dbt-bg); stroke: var(--dbt-line); stroke-width: .5; }
+.c-dbt .th { fill: var(--dbt-fg); } .c-dbt .ts { fill: var(--dbt-strong); }
+.c-sf > rect { fill: var(--sf-bg); stroke: var(--sf-line); stroke-width: .5; }
+.c-sf .th { fill: var(--sf-fg); } .c-sf .ts { fill: var(--sf-strong); }
+.c-gray > rect { fill: var(--bg-secondary); stroke: var(--border-secondary); stroke-width: .5; }
+.ghost > rect { fill-opacity: .45; }
+.hot { cursor: pointer; transition: opacity .3s; }
+.hot:hover > rect { stroke-width: 1.2; }
+.sel > rect { stroke-width: 2; }
+.dimmed { opacity: .25; }
+.flow { stroke: var(--dbt-line); stroke-width: 1.5; fill: none; stroke-dasharray: 5 5; }
+@media (prefers-reduced-motion: no-preference) { .flow { animation: flow 1.2s linear infinite; } @keyframes flow { to { stroke-dashoffset: -20; } } }
+.badge circle { fill: var(--hl-bg); stroke: var(--hl-line); stroke-width: .5; } .badge text { fill: var(--hl-fg); }
+
+.tree button { display: block; width: 100%; text-align: left; font-family: var(--font-mono); font-size: 12.5px; background: none; border: none; color: var(--text-primary); padding: 4px 8px; border-radius: 6px; cursor: pointer; }
+.tree button:hover { background: var(--bg-secondary); } .tree button.on { background: var(--dbt-bg); color: var(--dbt-fg); }
+.tree .dir { font-family: var(--font-mono); font-size: 12.5px; color: var(--text-tertiary); padding: 4px 8px; }
+.files { display: grid; grid-template-columns: 230px 1fr; gap: 18px; }
+@media (max-width: 680px) { .files { grid-template-columns: 1fr; } }
+
+.steps { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+.steps button { flex: 1; min-width: 100px; font-family: var(--font-sans); font-size: 13px; padding: 8px 6px; border-radius: var(--radius-md); border: 0.5px solid var(--border-tertiary); background: var(--bg-primary); color: var(--text-secondary); cursor: pointer; }
+.steps button .n { display: block; font-family: var(--font-mono); font-size: 11px; color: var(--text-tertiary); }
+.steps button.done { border-color: var(--dbt-line); color: var(--dbt-fg); }
+.steps button.on { background: var(--dbt-bg); border-color: var(--dbt-line); color: var(--dbt-fg); }
+.navrow { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; gap: 10px; }
+
+table.rows { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 12px; }
+table.rows th { text-align: left; font-weight: 500; color: var(--text-secondary); border-bottom: 0.5px solid var(--border-secondary); padding: 6px 8px; }
+table.rows td { border-bottom: 0.5px solid var(--border-tertiary); padding: 6px 8px; }
+.scroll { overflow-x: auto; }
+
+.parts { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 12px 0; }
+.part { border: 0.5px solid var(--border-tertiary); border-radius: 6px; padding: 8px; font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); transition: all .35s; }
+.part b { display: block; font-weight: 500; color: var(--text-primary); font-size: 12px; }
+.part.scan { background: var(--sf-bg); border-color: var(--sf-line); color: var(--sf-fg); }
+.part.scan b { color: var(--sf-fg); }
+.part.skip { opacity: .35; }
+.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 14px 0 4px; }
+.metric { background: var(--bg-secondary); border-radius: var(--radius-md); padding: 10px 14px; }
+.metric .v { font-family: var(--font-mono); font-size: 20px; font-weight: 500; }
+.metric .k { font-size: 12px; color: var(--text-secondary); }
+.dots { display: flex; flex-wrap: wrap; gap: 3px; min-height: 30px; margin-top: 10px; }
+.dots i { width: 9px; height: 9px; border-radius: 2px; background: var(--sf-line); animation: fadein .25s ease both; }
+input[type=range] { accent-color: #378ADD; width: 100%; }
+select { font-family: var(--font-sans); font-size: 14px; padding: 6px 10px; border-radius: var(--radius-md); border: 0.5px solid var(--border-secondary); background: var(--bg-primary); color: var(--text-primary); }
+
+.meter { display: grid; grid-template-columns: 130px 1fr; align-items: center; gap: 10px; font-size: 13px; color: var(--text-secondary); margin: 6px 0; }
+.meter .bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.meter .bar i { height: 8px; border-radius: 2px; background: var(--bg-tertiary); transition: background .3s; }
+.meter .bar i.f { background: var(--dbt-line); }
+
+.roles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+@media (max-width: 680px) { .roles { grid-template-columns: 1fr; } }
+.role { text-align: left; font-family: var(--font-sans); border: 0.5px solid var(--border-tertiary); background: var(--bg-primary); color: var(--text-primary); border-radius: var(--radius-lg); padding: 12px 14px; cursor: pointer; font-size: 14px; }
+.role b { font-family: var(--font-mono); font-weight: 500; display: block; font-size: 13px; }
+.role.on { border-color: var(--sf-line); background: var(--sf-bg); color: var(--sf-fg); }
+.land { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.land div { background: var(--bg-secondary); border-radius: var(--radius-md); padding: 10px 12px; font-family: var(--font-mono); font-size: 12px; }
+.land div span { display: block; font-family: var(--font-sans); font-size: 12px; color: var(--text-secondary); }
+
+.q { margin-bottom: 14px; }
+.q .opts { display: grid; gap: 6px; margin-top: 8px; }
+.q .opts button { text-align: left; font-family: var(--font-sans); font-size: 14px; padding: 8px 12px; border-radius: var(--radius-md); border: 0.5px solid var(--border-secondary); background: var(--bg-primary); color: var(--text-primary); cursor: pointer; }
+.q .opts button:hover:not(:disabled) { background: var(--bg-secondary); }
+.q .opts button.right { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok-fg); }
+.q .opts button.wrong { background: var(--bad-bg); border-color: var(--bad-line); color: var(--bad-fg); }
+.q .why { margin-top: 8px; font-size: 14px; color: var(--text-secondary); }
+.score { font-family: var(--font-head); font-size: 40px; font-weight: 500; }
+footer { margin-top: 28px; display: flex; justify-content: space-between; align-items: center; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+      </defs>
+</svg>
+<div class="wrap">
+
+<header>
+  <div class="kicker">a beginner's guide · 8 short chapters</div>
+  <h1>How Snowflake and dbt work together</h1>
+  <p class="sub">Think of a restaurant: dbt is the head chef with the recipe book, and Snowflake is the kitchen with the stoves and the pantry. Click, toggle and step through each chapter below.</p>
+  <div class="legend"><span class="lg-dbt">dbt (the planner)</span><span class="lg-sf">Snowflake (the engine)</span><span class="lg-hl">analogy / highlight</span></div>
+</header>
+
+<nav id="nav"></nav>
+
+<!-- 1. Big picture -->
+<section id="ch-big">
+  <h2>The big picture</h2>
+  <p class="lead">dbt never stores data and never computes anything itself. It turns your SQL files into commands and sends them to Snowflake, which does the real work. Click any box to learn what it does.</p>
+  <div class="card">
+    <svg id="big" viewBox="0 0 680 500" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="dbt sends SQL to Snowflake">
+      <g class="c-gray hot" data-k="you">
+        <rect x="250" y="20" width="180" height="52" rx="8"/>
+        <text class="th" x="340" y="38" text-anchor="middle" dominant-baseline="central">You</text>
+        <text class="ts" x="340" y="56" text-anchor="middle" dominant-baseline="central">write SQL and YAML</text>
+      </g>
+      <line x1="340" y1="72" x2="340" y2="100" class="arr" marker-end="url(#arrow)"/>
+      <text class="ts" x="352" y="88" dominant-baseline="central">dbt run</text>
+
+      <g class="c-dbt ghost"><rect x="90" y="104" width="500" height="112" rx="14"/></g>
+      <text class="th" x="110" y="126" dominant-baseline="central" style="fill:var(--dbt-fg)">dbt — the planner</text>
+      <g class="c-dbt hot" data-k="project">
+        <rect x="120" y="146" width="200" height="54" rx="8"/>
+        <text class="th" x="220" y="164" text-anchor="middle" dominant-baseline="central">Your dbt project</text>
+        <text class="ts" x="220" y="182" text-anchor="middle" dominant-baseline="central">models, tests, macros</text>
+      </g>
+      <line x1="322" y1="173" x2="354" y2="173" class="arr" marker-end="url(#arrow)"/>
+      <g class="c-dbt hot" data-k="adapter">
+        <rect x="360" y="146" width="200" height="54" rx="8"/>
+        <text class="th" x="460" y="164" text-anchor="middle" dominant-baseline="central">Adapter</text>
+        <text class="ts" x="460" y="182" text-anchor="middle" dominant-baseline="central">dbt-snowflake translator</text>
+      </g>
+
+      <path d="M460 200 L460 258" class="flow" marker-end="url(#arrow)"/>
+      <text class="ts" x="472" y="230" dominant-baseline="central">plain SQL over a secure connection</text>
+
+      <g class="c-sf ghost"><rect x="90" y="262" width="500" height="200" rx="14"/></g>
+      <text class="th" x="110" y="284" dominant-baseline="central" style="fill:var(--sf-fg)">Snowflake — the engine</text>
+      <g class="c-sf hot" data-k="cloud">
+        <rect x="120" y="302" width="440" height="44" rx="8"/>
+        <text class="th" x="140" y="324" dominant-baseline="central">Cloud services</text>
+        <text class="ts" x="540" y="324" text-anchor="end" dominant-baseline="central">the manager</text>
+      </g>
+      <g class="c-sf hot" data-k="compute">
+        <rect x="120" y="354" width="440" height="44" rx="8"/>
+        <text class="th" x="140" y="376" dominant-baseline="central">Virtual warehouses</text>
+        <text class="ts" x="540" y="376" text-anchor="end" dominant-baseline="central">the cooks</text>
+      </g>
+      <g class="c-sf hot" data-k="storage">
+        <rect x="120" y="406" width="440" height="44" rx="8"/>
+        <text class="th" x="140" y="428" dominant-baseline="central">Storage</text>
+        <text class="ts" x="540" y="428" text-anchor="end" dominant-baseline="central">the pantry</text>
+      </g>
+    </svg>
+  </div>
+  <div class="card" id="big-panel"></div>
+</section>
+
+<!-- 2. Project files -->
+<section id="ch-files">
+  <h2>What's inside a dbt project</h2>
+  <p class="lead">A dbt project is just a folder of text files. Click a file to open it. Our example is a small online shop with raw orders and customers.</p>
+  <div class="card files">
+    <div class="tree" id="tree"></div>
+    <div id="file-view"></div>
+  </div>
+</section>
+
+<!-- 3. dbt run lifecycle -->
+<section id="ch-run">
+  <h2>What happens when you type <span class="mono">dbt run</span></h2>
+  <p class="lead">One command, six stages. Step through them to see what your files become at each stage.</p>
+  <div class="steps" id="life-steps"></div>
+  <div class="card" id="life-panel"></div>
+  <div class="navrow">
+    <button class="btn" onclick="lifeGo(-1)">Back</button>
+    <span class="small" id="life-count"></span>
+    <button class="btn primary" onclick="lifeGo(1)">Next stage</button>
+  </div>
+</section>
+
+<!-- 4. Inside Snowflake -->
+<section id="ch-sf">
+  <h2>Inside Snowflake: follow one query</h2>
+  <p class="lead">Snowflake has three separate layers. Watch a single SQL statement from dbt pass through them.</p>
+  <div class="card">
+    <svg viewBox="0 0 680 340" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Query travelling through Snowflake layers">
+      <g class="c-dbt">
+        <rect x="20" y="140" width="110" height="56" rx="8"/>
+        <text class="th" x="75" y="158" text-anchor="middle" dominant-baseline="central">dbt</text>
+        <text class="ts" x="75" y="176" text-anchor="middle" dominant-baseline="central">sends SQL</text>
+      </g>
+      <path d="M130 160 C152 160, 148 68, 164 68" class="arr" marker-end="url(#arrow)"/>
+      <g class="c-sf" id="L-cloud">
+        <rect x="170" y="30" width="490" height="76" rx="8"/>
+        <text class="th" x="190" y="56" dominant-baseline="central">Cloud services</text>
+        <text class="ts" x="190" y="80" dominant-baseline="central">login, role check, optimizer, metadata</text>
+      </g>
+      <g class="c-sf" id="L-compute">
+        <rect x="170" y="126" width="490" height="88" rx="8"/>
+        <text class="th" x="190" y="150" dominant-baseline="central">Virtual warehouse</text>
+        <text class="ts" x="190" y="172" dominant-baseline="central">TRANSFORMING_WH, size medium</text>
+        <text class="ts" x="190" y="194" dominant-baseline="central" id="wh-status">status: suspended (costs nothing)</text>
+        <g id="cooks">
+          <circle cx="520" cy="170" r="10"/><circle cx="552" cy="170" r="10"/><circle cx="584" cy="170" r="10"/><circle cx="616" cy="170" r="10"/>
+        </g>
+      </g>
+      <g class="c-sf" id="L-storage">
+        <rect x="170" y="234" width="490" height="90" rx="8"/>
+        <text class="th" x="190" y="258" dominant-baseline="central">Storage</text>
+        <text class="ts" x="262" y="258" dominant-baseline="central">compressed columnar micro-partitions</text>
+        <g id="parts"></g>
+      </g>
+      <circle id="packet" r="9" cx="0" cy="0" style="fill:var(--hl-line);transition:transform .6s ease"/>
+    </svg>
+    <div class="navrow" style="margin-top:6px">
+      <button class="btn" onclick="sfGo(-1)">Back</button>
+      <span class="small" id="sf-count"></span>
+      <button class="btn primary" onclick="sfGo(1)">Next step</button>
+    </div>
+  </div>
+  <div class="card" id="sf-panel"></div>
+
+  <div class="grid2">
+    <div class="card">
+      <h3>Try it: partition pruning</h3>
+      <p class="small">Snowflake records the min and max value of every column in each micro-partition, so it can skip partitions that can't match your filter.</p>
+      <div style="margin-top:10px"><select id="prune" onchange="renderPrune()">
+        <option value="none">No filter</option>
+        <option value="mar">Orders in March 2026</option>
+        <option value="q4">Orders in Q4 2026</option>
+        <option value="status">status = 'completed'</option>
+      </select></div>
+      <div class="parts" id="prune-grid"></div>
+      <pre class="code" id="prune-sql"></pre>
+      <p class="small" id="prune-note" style="margin-top:8px"></p>
+    </div>
+    <div class="card">
+      <h3>Try it: warehouse size</h3>
+      <p class="small">Each size up doubles the compute and the credits per hour. Example job: 16 minutes on extra small, assuming the work splits perfectly.</p>
+      <div style="display:flex;align-items:center;gap:12px;margin-top:12px;font-size:13px;color:var(--text-secondary)">
+        <input type="range" min="0" max="7" step="1" value="2" id="wh" oninput="renderWh()">
+        <span id="wh-name" class="mono" style="min-width:42px;text-align:right">M</span>
+      </div>
+      <div class="dots" id="wh-dots"></div>
+      <div class="metrics">
+        <div class="metric"><div class="k">Credits per hour</div><div class="v" id="wh-cph">4</div></div>
+        <div class="metric"><div class="k">Job runtime</div><div class="v" id="wh-time">4 min</div></div>
+        <div class="metric"><div class="k">Credits used</div><div class="v" id="wh-cred">0.27</div></div>
+      </div>
+      <p class="small" id="wh-note" style="margin-top:8px"></p>
+    </div>
+  </div>
+</section>
+
+<!-- 5. Data layers -->
+<section id="ch-layers">
+  <h2>Data layers: raw → staging → intermediate → marts</h2>
+  <p class="lead">Data moves left to right and gets cleaner at each step. Click any model to see its SQL, example rows, and its lineage: everything upstream and downstream of it.</p>
+  <div class="card"><div id="dag"></div></div>
+  <div class="card" id="dag-panel"></div>
+</section>
+
+<!-- 6. Materializations -->
+<section id="ch-mat">
+  <h2>Materializations: view, table, incremental, ephemeral</h2>
+  <p class="lead">You always write a plain SELECT. The materialization decides what dbt wraps around it. Pick one to see the exact SQL Snowflake receives.</p>
+  <div class="card">
+    <div style="display:flex;gap:6px;flex-wrap:wrap" id="mat-btns"></div>
+    <div id="inc-toggle" style="display:none;margin-top:12px;gap:6px;align-items:center">
+      <span class="small" style="margin-right:6px">Which run?</span>
+      <button class="pillbtn on" data-run="first">First run</button>
+      <button class="pillbtn" data-run="later">Every run after</button>
+    </div>
+  </div>
+  <div class="card" id="mat-panel"></div>
+</section>
+
+<!-- 7. Roles and environments -->
+<section id="ch-sec">
+  <h2>Roles and environments</h2>
+  <p class="lead">dbt logs in as a user with one dedicated role. The target you choose decides where your models get built, so your experiments in dev can't break production.</p>
+  <div class="card">
+    <div class="panel-head"><h3>1. Switch the target</h3>
+      <button class="pillbtn on" data-target="dev">dbt run --target dev</button>
+      <button class="pillbtn" data-target="prod">dbt run --target prod</button>
+    </div>
+    <div id="target-view"></div>
+  </div>
+  <div class="card">
+    <h3 style="margin-bottom:10px">2. Who can do what: least privilege</h3>
+    <div class="roles" id="roles"></div>
+    <div id="role-view" style="margin-top:14px"></div>
+  </div>
+</section>
+
+<!-- 8. Quiz -->
+<section id="ch-quiz">
+  <h2>Check your understanding</h2>
+  <p class="lead">Seven quick questions. You'll see the explanation right after you pick an answer.</p>
+  <div id="quiz"></div>
+  <div class="card soft" style="display:flex;justify-content:space-between;align-items:center">
+    <div><div class="label">your score</div><div class="score" id="score">0 / 7</div></div>
+    <button class="btn" onclick="renderQuiz()">Start over</button>
+  </div>
+</section>
+
+<footer>
+  <button class="btn" id="prev-ch" onclick="goCh(cur-1)">Previous chapter</button>
+  <button class="btn primary" id="next-ch" onclick="goCh(cur+1)">Next chapter</button>
+</footer>
+</div>
+
+<script>
+function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+const KW = 'select|from|where|group|by|order|as|and|or|not|in|is|null|create|replace|view|table|transient|temporary|merge|into|using|on|when|matched|then|update|set|insert|values|with|join|left|count|sum|max|min|lower|initcap|round|coalesce|grant|usage|to|role|warehouse|database|schema|schemas|future|tables|all|between|monitor|operate';
+const RE_SQL = new RegExp("(\\{\\{[\\s\\S]*?\\}\\}|\\{%[\\s\\S]*?%\\})|(--[^\\n]*)|('[^'\\n]*')|\\b(" + KW + ")\\b", 'gi');
+const RE_YML = /(\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\})|(#[^\n]*)|('[^'\n]*'|"[^"\n]*")|(^[ \t-]*[\w.+]+(?=:(?!:)))/gim;
+function hl(code, lang) {
+  const s = esc(code.trim());
+  if (lang === 'txt') return s;
+  const re = lang === 'yml' ? RE_YML : RE_SQL;
+  return s.replace(re, (m, j, c, str, k) =>
+    j ? `<span class="tk-j">${j}</span>` :
+    c ? `<span class="tk-c">${c}</span>` :
+    str ? `<span class="tk-s">${str}</span>` :
+    `<span class="${lang === 'yml' ? 'tk-y' : 'tk-k'}">${k}</span>`);
+}
+function code(src, lang) { return `<pre class="code">${hl(src, lang || 'sql')}</pre>`; }
+function replay(el) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+
+/* ---------- Project files ---------- */
+const FILES = {
+  'dbt_project.yml': { lang: 'yml', kind: 'Project config', idea: 'The control centre of the project. It names the project, says which connection profile to use, and sets folder-wide defaults so you don\'t have to configure every model one by one.', src: `
+name: shop_analytics
+version: '1.0.0'
+profile: shop_analytics        # which connection to use from profiles.yml
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+
+models:
+  shop_analytics:
+    staging:
+      +materialized: view      # every model in models/staging becomes a view
+      +schema: staging
+    intermediate:
+      +materialized: ephemeral # never built, pasted into other models
+    marts:
+      +materialized: table
+      +schema: marts` },
+  'profiles.yml': { lang: 'yml', kind: 'Connection config', idea: 'Tells dbt how to log in to Snowflake: which account, user, role, warehouse, database and schema to use. It sits in your home folder, not in the shared project, because it is personal and private.', src: `
+# lives in ~/.dbt/profiles.yml, NOT in the project repo
+shop_analytics:
+  target: dev
+  outputs:
+    dev:
+      type: snowflake
+      account: myorg-myaccount
+      user: SAURAV
+      authenticator: externalbrowser   # single sign-on, no password stored
+      role: TRANSFORMER
+      warehouse: TRANSFORMING_WH
+      database: ANALYTICS_DEV
+      schema: DBT_SAURAV
+      threads: 4                       # build up to 4 models at once` },
+  'models/staging/sources.yml': { lang: 'yml', kind: 'Source definitions', idea: 'Declares the raw tables that something else (Fivetran, Snowpipe, COPY INTO) loaded into Snowflake. dbt does not load data. It starts from these tables.', src: `
+version: 2
+
+sources:
+  - name: shop
+    database: RAW
+    schema: SHOP
+    tables:
+      - name: orders
+      - name: customers` },
+  'models/staging/stg_orders.sql': { lang: 'sql', kind: 'Model (staging)', idea: 'A model is ONE select statement in ONE file. The file name becomes the object name in Snowflake. source() points to a raw table, and the macro converts cents to dollars.', src: `
+select
+    id                  as order_id,
+    customer_id,
+    order_date::date    as order_date,
+    lower(status)       as status,
+    {{ cents_to_dollars('amount_cents') }} as amount
+from {{ source('shop', 'orders') }}` },
+  'models/staging/stg_customers.sql': { lang: 'sql', kind: 'Model (staging)', idea: 'Staging models do light cleanup only: rename columns, fix types, standardise text. One staging model per raw table.', src: `
+select
+    id                  as customer_id,
+    initcap(first_name) as first_name,
+    lower(email)        as email,
+    created_at::date    as signup_date
+from {{ source('shop', 'customers') }}` },
+  'models/intermediate/int_cust_orders.sql': { lang: 'sql', kind: 'Model (intermediate)', idea: 'ref() is the magic word. It points to another model AND tells dbt "build stg_orders before me". That is how dbt learns the run order.', src: `
+select
+    customer_id,
+    count(*)        as order_count,
+    min(order_date) as first_order_date,
+    sum(amount)     as lifetime_value
+from {{ ref('stg_orders') }}
+where status = 'completed'
+group by customer_id` },
+  'models/marts/dim_customers.sql': { lang: 'sql', kind: 'Model (mart)', idea: 'Marts are the final, business-ready tables that dashboards read. This one joins two upstream models with two ref() calls.', src: `
+select
+    c.customer_id,
+    c.first_name,
+    c.signup_date,
+    coalesce(o.order_count, 0)    as order_count,
+    coalesce(o.lifetime_value, 0) as lifetime_value
+from {{ ref('stg_customers') }} c
+left join {{ ref('int_cust_orders') }} o
+    on c.customer_id = o.customer_id` },
+  'models/marts/fct_daily_revenue.sql': { lang: 'sql', kind: 'Model (mart, incremental)', idea: 'config() at the top overrides the folder default. Incremental means "after the first run, only process new rows". The if block is only used on later runs.', src: `
+{{ config(materialized='incremental', unique_key='order_date') }}
+
+select
+    order_date,
+    count(*)    as orders,
+    sum(amount) as revenue
+from {{ ref('stg_orders') }}
+where status = 'completed'
+{% if is_incremental() %}
+  and order_date >= (select max(order_date) from {{ this }})
+{% endif %}
+group by order_date` },
+  'models/marts/schema.yml': { lang: 'yml', kind: 'Tests and docs', idea: 'Tests are quality checks. dbt turns each one into a SELECT that looks for bad rows. If the query returns any rows, the test fails. Run them with dbt test.', src: `
+version: 2
+
+models:
+  - name: dim_customers
+    columns:
+      - name: customer_id
+        tests:
+          - unique
+          - not_null
+  - name: fct_daily_revenue
+    columns:
+      - name: order_date
+        tests:
+          - unique
+          - not_null` },
+  'macros/cents_to_dollars.sql': { lang: 'sql', kind: 'Macro', idea: 'A macro is a reusable SQL snippet, like a function. Write it once and call it anywhere with {{ }}. dbt pastes the result in at compile time.', src: `
+{% macro cents_to_dollars(column_name) %}
+    round({{ column_name }} / 100, 2)
+{% endmacro %}` },
+  'snapshots/customers_snapshot.sql': { lang: 'sql', kind: 'Snapshot', idea: 'Snapshots keep history. When a customer row changes, dbt keeps the old version and adds dbt_valid_from and dbt_valid_to columns (SCD type 2). Run them with dbt snapshot.', src: `
+{% snapshot customers_snapshot %}
+{{ config(target_schema='snapshots', unique_key='id',
+          strategy='timestamp', updated_at='updated_at') }}
+
+select * from {{ source('shop', 'customers') }}
+
+{% endsnapshot %}` }
+};
+const TREE = [
+  ['dir', 'shop_analytics/'], ['f', 'dbt_project.yml'],
+  ['dir', 'models/staging/'], ['f', 'models/staging/sources.yml'], ['f', 'models/staging/stg_orders.sql'], ['f', 'models/staging/stg_customers.sql'],
+  ['dir', 'models/intermediate/'], ['f', 'models/intermediate/int_cust_orders.sql'],
+  ['dir', 'models/marts/'], ['f', 'models/marts/dim_customers.sql'], ['f', 'models/marts/fct_daily_revenue.sql'], ['f', 'models/marts/schema.yml'],
+  ['dir', 'macros/'], ['f', 'macros/cents_to_dollars.sql'],
+  ['dir', 'snapshots/'], ['f', 'snapshots/customers_snapshot.sql'],
+  ['dir', '~/.dbt/ (your home folder)'], ['f', 'profiles.yml']
+];
+function renderTree(sel) {
+  document.getElementById('tree').innerHTML = TREE.map(([t, n]) => t === 'dir'
+    ? `<div class="dir">${n}</div>`
+    : `<button class="${n === sel ? 'on' : ''}" data-f="${n}" style="padding-left:20px">${n.split('/').pop()}</button>`).join('');
+  document.querySelectorAll('#tree button').forEach(b => b.onclick = () => renderTree(b.dataset.f));
+  const f = FILES[sel], v = document.getElementById('file-view');
+  v.innerHTML = `<div class="panel-head"><span class="tag dbt">${f.kind}</span><span class="mono small">${sel}</span></div>
+    ${code(f.src, f.lang)}<p style="margin-top:12px">${esc(f.idea)}</p>`;
+  replay(v);
+}
+
+/* ---------- Big picture ---------- */
+const BIG = {
+  you: { layer: 'you', title: 'You, the developer', plain: 'You write SELECT queries in .sql files and short YAML files that describe sources and tests. You never write CREATE TABLE or MERGE yourself. dbt writes those for you.', analogy: 'The restaurant owner who writes the recipes. You decide what dishes to make, not how to light the stove.', ex: `select * from {{ ref('stg_orders') }}` },
+  project: { layer: 'dbt', title: 'Your dbt project', plain: 'A folder of .sql models, .yml configs, tests and macros. dbt reads all of it, works out which model depends on which, and decides the order to build them in.', analogy: 'The head chef\'s recipe book. Some recipes need other recipes finished first (sauce before pasta), so the chef plans the order.', ex: `models/staging/stg_orders.sql   -- one SELECT per file\nmodels/marts/dim_customers.sql  -- uses ref() to depend on others` },
+  adapter: { layer: 'dbt', title: 'The adapter (dbt-snowflake)', plain: 'A plugin that speaks Snowflake\'s SQL dialect. It knows how to create a view, table or MERGE the Snowflake way, and it opens the connection using the settings in profiles.yml.', analogy: 'A translator between the chef and a kitchen that only understands its own language. Swap the adapter (dbt-bigquery, dbt-postgres) and the same recipes work in another kitchen.', ex: `create or replace view ANALYTICS_DEV.DBT_SAURAV_staging.stg_orders as (\n    select ...\n);` },
+  cloud: { layer: 'Snowflake', title: 'Cloud services layer', plain: 'Snowflake\'s brain. It checks your login and role, parses and optimises every query, and keeps the metadata: which tables exist and what is in each micro-partition.', analogy: 'The kitchen manager. Checks your ID at the door, reads the order, plans the fastest way to cook it, and keeps the pantry inventory list.', ex: `-- runs here before any warehouse starts:\n-- does role TRANSFORMER have access to RAW.SHOP.ORDERS?\n-- which micro-partitions can be skipped?` },
+  compute: { layer: 'Snowflake', title: 'Virtual warehouses (compute)', plain: 'Clusters of compute that actually run the SQL. They are separate from storage, so dbt can have its own warehouse and never slow down dashboard users. They wake up automatically when a query arrives and suspend when idle, so you only pay while they run.', analogy: 'The cooks at the stoves. More cooks (a bigger size) cook faster but cost more per hour. When there are no orders, they go home and stop being paid.', ex: `warehouse: TRANSFORMING_WH   # set in profiles.yml\n-- sizes: XS, S, M, L, XL, 2XL, 3XL, 4XL` },
+  storage: { layer: 'Snowflake', title: 'Storage layer', plain: 'All your tables live here as compressed, columnar files called micro-partitions, kept in cloud object storage. Both RAW and the models dbt builds live here. Time Travel and zero-copy cloning are features of this layer.', analogy: 'The pantry and the fridge. It holds raw ingredients (RAW tables) and finished dishes (marts). Any cook can use it, and adding more cooks doesn\'t require a bigger pantry.', ex: `RAW.SHOP.ORDERS                         -- loaded by an ingestion tool\nANALYTICS.MARTS.DIM_CUSTOMERS           -- built by dbt` }
+};
+function selectBig(k) {
+  document.querySelectorAll('#big .hot').forEach(g => g.classList.toggle('sel', g.dataset.k === k));
+  const d = BIG[k], p = document.getElementById('big-panel');
+  const cls = d.layer === 'dbt' ? 'dbt' : d.layer === 'Snowflake' ? 'sf' : 'gray';
+  p.innerHTML = `<div class="panel-head"><span class="tag ${cls}">${d.layer}</span><h3>${d.title}</h3></div>
+    <div class="grid2"><div><div class="label">in plain words</div><p>${esc(d.plain)}</p></div>
+    <div class="analogy"><div class="label">restaurant analogy</div>${esc(d.analogy)}</div></div>
+    <div class="label" style="margin-top:14px">example</div>${code(d.ex, 'sql')}`;
+  replay(p);
+}
+document.querySelectorAll('#big .hot').forEach(g => g.addEventListener('click', () => selectBig(g.dataset.k)));
+
+/* ---------- DAG (shared by chapters 3 and 5) ---------- */
+const COLX = [20, 190, 360, 530], ROWY = [80, 190], NW = 140, NH = 54;
+const NODES = {
+  raw_orders:        { c: 0, r: 0, name: 'raw.orders',        mat: 'source table', kind: 'gray', order: 'src' },
+  raw_customers:     { c: 0, r: 1, name: 'raw.customers',     mat: 'source table', kind: 'gray', order: 'src' },
+  stg_orders:        { c: 1, r: 0, name: 'stg_orders',        mat: 'view',         kind: 'dbt',  order: '1' },
+  stg_customers:     { c: 1, r: 1, name: 'stg_customers',     mat: 'view',         kind: 'dbt',  order: '1' },
+  int_cust_orders:   { c: 2, r: 1, name: 'int_cust_orders',   mat: 'ephemeral',    kind: 'dbt',  order: '—' },
+  fct_daily_revenue: { c: 3, r: 0, name: 'fct_daily_revenue', mat: 'incremental',  kind: 'dbt',  order: '2' },
+  dim_customers:     { c: 3, r: 1, name: 'dim_customers',     mat: 'table',        kind: 'dbt',  order: '2' }
+};
+const EDGES = [['raw_orders', 'stg_orders'], ['raw_customers', 'stg_customers'], ['stg_orders', 'int_cust_orders'],
+  ['stg_customers', 'int_cust_orders'], ['int_cust_orders', 'dim_customers'], ['stg_orders', 'fct_daily_revenue']];
+const COLS = [['raw', 'loaded by ingestion'], ['staging', 'clean and rename'], ['intermediate', 'business logic'], ['marts', 'ready for dashboards']];
+
+function lineage(id) {
+  const set = new Set([id]);
+  const walk = (n, dir) => EDGES.forEach(([a, b]) => {
+    const [from, to] = dir ? [a, b] : [b, a];
+    if (from === n && !set.has(to)) { set.add(to); walk(to, dir); }
+  });
+  walk(id, true); walk(id, false);
+  return set;
+}
+function dagSvg(opts) {
+  const lit = opts.sel ? lineage(opts.sel) : null;
+  let s = `<svg viewBox="0 0 680 ${opts.order ? 300 : 290}" xmlns="http://www.w3.org/2000/svg">`;
+  COLS.forEach(([t, st], i) => {
+    s += `<text class="th" x="${COLX[i] + NW / 2}" y="28" text-anchor="middle" dominant-baseline="central">${t}</text>`;
+    s += `<text class="ts" x="${COLX[i] + NW / 2}" y="46" text-anchor="middle" dominant-baseline="central">${st}</text>`;
+  });
+  EDGES.forEach(([a, b]) => {
+    const A = NODES[a], B = NODES[b];
+    const x1 = COLX[A.c] + NW, y1 = ROWY[A.r] + NH / 2, x2 = COLX[B.c] - 6, y2 = ROWY[B.r] + NH / 2, mx = (x1 + x2) / 2;
+    const on = lit && lit.has(a) && lit.has(b);
+    s += `<path d="M${x1} ${y1} C${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}" class="arr ${lit && !on ? 'dimmed' : ''}" style="${on ? 'stroke:var(--dbt-line);stroke-width:1.5' : ''}" marker-end="url(#arrow)"/>`;
+  });
+  Object.entries(NODES).forEach(([id, n]) => {
+    const x = COLX[n.c], y = ROWY[n.r];
+    const cls = `c-${n.kind} ${opts.click ? 'hot' : ''} ${opts.sel === id ? 'sel' : ''} ${lit && !lit.has(id) ? 'dimmed' : ''}`;
+    s += `<g class="${cls}" data-n="${id}"><rect x="${x}" y="${y}" width="${NW}" height="${NH}" rx="8"/>
+      <text class="th" x="${x + NW / 2}" y="${y + 20}" text-anchor="middle" dominant-baseline="central">${n.name}</text>
+      <text class="ts" x="${x + NW / 2}" y="${y + 38}" text-anchor="middle" dominant-baseline="central">${n.mat}</text></g>`;
+    if (opts.order) s += `<g class="badge"><circle cx="${x + NW - 4}" cy="${y + 4}" r="11"/><text class="ts" x="${x + NW - 4}" y="${y + 4}" text-anchor="middle" dominant-baseline="central">${n.order}</text></g>`;
+  });
+  if (opts.order) s += `<text class="ts" x="20" y="276" dominant-baseline="central">Badges show the build wave. Models in the same wave run in parallel (threads: 4). The dash means ephemeral, never built on its own.</text>`;
+  return s + '</svg>';
+}
+
+const ROWS = {
+  raw_orders: [['ID', 'CUSTOMER_ID', 'ORDER_DATE', 'STATUS', 'AMOUNT_CENTS'], [1, 101, '2026-12-01 09:14:00', 'COMPLETED', 2599], [2, 102, '2026-12-01 11:02:00', 'Returned', 1250], [3, 101, '2026-12-02 15:40:00', 'completed', 4800]],
+  raw_customers: [['ID', 'FIRST_NAME', 'EMAIL', 'CREATED_AT'], [101, 'priya', 'Priya@Mail.com', '2026-11-20 08:00:00'], [102, 'ARJUN', 'arjun@mail.com', '2026-11-28 19:30:00']],
+  stg_orders: [['order_id', 'customer_id', 'order_date', 'status', 'amount'], [1, 101, '2026-12-01', 'completed', '25.99'], [2, 102, '2026-12-01', 'returned', '12.50'], [3, 101, '2026-12-02', 'completed', '48.00']],
+  stg_customers: [['customer_id', 'first_name', 'email', 'signup_date'], [101, 'Priya', 'priya@mail.com', '2026-11-20'], [102, 'Arjun', 'arjun@mail.com', '2026-11-28']],
+  int_cust_orders: [['customer_id', 'order_count', 'first_order_date', 'lifetime_value'], [101, 2, '2026-12-01', '73.99']],
+  dim_customers: [['customer_id', 'first_name', 'signup_date', 'order_count', 'lifetime_value'], [101, 'Priya', '2026-11-20', 2, '73.99'], [102, 'Arjun', '2026-11-28', 0, '0.00']],
+  fct_daily_revenue: [['order_date', 'orders', 'revenue'], ['2026-12-01', 1, '25.99'], ['2026-12-02', 1, '48.00']]
+};
+const NODE_INFO = {
+  raw_orders: { file: null, why: 'Raw data exactly as the ingestion tool loaded it: messy casing, timestamps, amounts in cents. dbt never changes this table. It only reads from it.' },
+  raw_customers: { file: null, why: 'Raw customer data. Notice the inconsistent name casing and email. Cleaning that up is the staging layer\'s job.' },
+  stg_orders: { file: 'models/staging/stg_orders.sql', why: 'Same rows, cleaner shape: friendly column names, a date instead of a timestamp, lowercase status, dollars instead of cents. It is a view, so it is always current and costs no storage.' },
+  stg_customers: { file: 'models/staging/stg_customers.sql', why: 'Names fixed with initcap, emails lowercased, signup timestamp turned into a date.' },
+  int_cust_orders: { file: 'models/intermediate/int_cust_orders.sql', why: 'Business logic: completed orders summarised per customer. Customer 102 only has a returned order, so they drop out here. Because it is ephemeral, Snowflake never sees this as an object.' },
+  dim_customers: { file: 'models/marts/dim_customers.sql', why: 'One row per customer with their order stats. This is what an analyst or dashboard queries. It is a table, so reads are fast.' },
+  fct_daily_revenue: { file: 'models/marts/fct_daily_revenue.sql', why: 'Daily revenue from completed orders. It is incremental: each new run only processes recent days and merges them in, instead of rebuilding years of history.' }
+};
+function renderDag(sel) {
+  const box = document.getElementById('dag');
+  box.innerHTML = dagSvg({ click: true, sel });
+  box.querySelectorAll('.hot').forEach(g => g.addEventListener('click', () => renderDag(g.dataset.n)));
+  const n = NODES[sel], info = NODE_INFO[sel], rows = ROWS[sel], p = document.getElementById('dag-panel');
+  const up = [...lineage(sel)].filter(x => x !== sel);
+  p.innerHTML = `<div class="panel-head"><span class="tag ${n.kind === 'gray' ? 'gray' : 'dbt'}">${COLS[n.c][0]}</span><span class="tag hl">${n.mat}</span><h3 class="mono" style="font-size:16px">${n.name}</h3></div>
+    <p>${esc(info.why)}</p>
+    <div class="label" style="margin-top:14px">example rows</div>
+    <div class="scroll"><table class="rows"><tr>${rows[0].map(h => `<th>${h}</th>`).join('')}</tr>
+      ${rows.slice(1).map(r => `<tr>${r.map(v => `<td>${v}</td>`).join('')}</tr>`).join('')}</table></div>
+    ${info.file ? `<div class="label" style="margin-top:14px">the sql you write · ${info.file}</div>${code(FILES[info.file].src)}` : ''}
+    <p class="small" style="margin-top:10px">Lineage (highlighted above): ${up.map(x => NODES[x].name).join(', ') || 'none'}</p>`;
+  replay(p);
+}
+
+/* ---------- dbt run lifecycle ---------- */
+const LOG = [
+  '12:01:00  Running with dbt=1.9.0', '12:01:01  Registered adapter: snowflake=1.9.0',
+  '12:01:02  Found 5 models, 1 snapshot, 4 data tests, 2 sources, 1 macro', '12:01:03  Concurrency: 4 threads (target=\'dev\')',
+  '12:01:03  1 of 4 START sql view model DBT_SAURAV_staging.stg_customers ....... [RUN]',
+  '12:01:03  2 of 4 START sql view model DBT_SAURAV_staging.stg_orders .......... [RUN]',
+  '12:01:04  1 of 4 OK created sql view model DBT_SAURAV_staging.stg_customers .. [SUCCESS 1 in 0.92s]',
+  '12:01:04  2 of 4 OK created sql view model DBT_SAURAV_staging.stg_orders ..... [SUCCESS 1 in 0.95s]',
+  '12:01:04  3 of 4 START sql table model DBT_SAURAV_marts.dim_customers ........ [RUN]',
+  '12:01:04  4 of 4 START sql incremental model DBT_SAURAV_marts.fct_daily_revenue [RUN]',
+  '12:01:07  3 of 4 OK created sql table model DBT_SAURAV_marts.dim_customers ... [SUCCESS 1 in 2.81s]',
+  '12:01:08  4 of 4 OK created sql incremental model DBT_SAURAV_marts.fct_daily_revenue [SUCCESS 1 in 3.40s]',
+  '12:01:08  Finished running 2 view models, 1 table model, 1 incremental model in 0 hours 0 minutes and 6.10 seconds.',
+  '12:01:08  Completed successfully', '12:01:08  Done. PASS=4 WARN=0 ERROR=0 SKIP=0 TOTAL=4'
+];
+const COMPILED = `
+select
+    id                  as order_id,
+    customer_id,
+    order_date::date    as order_date,
+    lower(status)       as status,
+    round(amount_cents / 100, 2) as amount
+from RAW.SHOP.orders`;
+const LIFE = [
+  { name: 'Parse', what: 'dbt reads every .sql and .yml file in the project and notes every ref() and source() call. Nothing has been sent to Snowflake yet.', analogy: 'The chef reads every recipe card before cooking anything.',
+    view: () => code(`Reading dbt_project.yml ............ ok\nReading models/**/*.sql ............ 5 models\nReading models/**/*.yml ............ 2 sources, 4 data tests\nReading macros/ .................... 1 macro\nReading snapshots/ ................. 1 snapshot\n\nref() calls found:\n  int_cust_orders   -> stg_orders\n  dim_customers     -> stg_customers, int_cust_orders\n  fct_daily_revenue -> stg_orders`, 'txt') },
+  { name: 'Build the DAG', what: 'From the ref() and source() calls, dbt draws a dependency graph called a DAG (directed acyclic graph). It decides the run order: parents first, and anything independent runs in parallel.', analogy: 'Planning the kitchen: the sauce must be ready before the pasta, but salad and soup can be made at the same time.',
+    view: () => `<div class="card soft" style="padding:10px">${dagSvg({ order: true })}</div>` },
+  { name: 'Compile', what: 'Jinja (everything inside {{ }} and {% %}) is replaced with real values. source() becomes a real table name, macros are expanded, and ref() becomes the full database.schema.object name for your target.', analogy: 'The chef rewrites "use house sauce" in a recipe into the actual ingredient list.',
+    view: () => `<div class="grid2"><div><div class="label">before · what you wrote</div>${code(FILES['models/staging/stg_orders.sql'].src)}</div><div><div class="label">after · target/compiled/</div>${code(COMPILED)}</div></div>` },
+  { name: 'Wrap in DDL', what: 'The adapter wraps your compiled SELECT in the statement that matches its materialization. stg_orders is a view, so it becomes CREATE OR REPLACE VIEW. You can see all the variants in chapter 6.', analogy: 'The translator turns the recipe into the exact order format this kitchen accepts.',
+    view: () => `<div class="label">target/run/ · exactly what Snowflake receives</div>${code(`create or replace view ANALYTICS_DEV.DBT_SAURAV_staging.stg_orders as (\n${COMPILED.trim().split('\n').map(l => '    ' + l).join('\n')}\n);`)}` },
+  { name: 'Execute', what: 'dbt sends each statement to Snowflake in DAG order, up to 4 at a time (threads: 4). Snowflake runs them on the warehouse. If a model fails, everything downstream of it is skipped.', analogy: 'Orders go to the kitchen. Each dish starts as soon as everything it needs is ready.',
+    view: () => `<div class="label">terminal output <button class="btn" style="float:right;padding:2px 10px;font-size:12px" onclick="renderLife()">Replay</button></div><pre class="code">${LOG.map((l, i) => `<div class="logline ${/ OK |Completed|PASS=/.test(l) ? 'ok' : ''}" style="animation-delay:${(i * 0.22).toFixed(2)}s">${esc(l)}</div>`).join('')}</pre>` },
+  { name: 'Save artifacts', what: 'dbt writes a record of what it did into the target/ folder. These files power dbt docs (the lineage website), let you debug the exact SQL that ran, and let other tools check run status.', analogy: 'The kitchen log: what was cooked, when, how long it took, and the exact recipe used.',
+    view: () => `<div class="grid2"><div>${code(`target/\n├── manifest.json      the whole project and its DAG\n├── run_results.json   status and timing per model\n├── compiled/          your SQL after Jinja is rendered\n└── run/               the exact SQL sent to Snowflake`, 'txt')}</div><div>${code(`{\n  "unique_id": "model.shop_analytics.stg_orders",\n  "status": "success",\n  "execution_time": 0.95,\n  "adapter_response": {\n    "code": "SUCCESS",\n    "rows_affected": 1\n  }\n}`, 'yml')}</div></div>` }
+];
+let life = 0;
+function renderLife() {
+  document.getElementById('life-steps').innerHTML = LIFE.map((s, i) =>
+    `<button class="${i === life ? 'on' : i < life ? 'done' : ''}" onclick="life=${i};renderLife()"><span class="n">0${i + 1}</span>${s.name}</button>`).join('');
+  const s = LIFE[life], p = document.getElementById('life-panel');
+  p.innerHTML = `<div class="panel-head"><span class="tag dbt">stage ${life + 1}</span><h3>${s.name}</h3></div>
+    <div class="grid2" style="margin-bottom:14px"><p>${esc(s.what)}</p><div class="analogy"><div class="label">restaurant analogy</div>${esc(s.analogy)}</div></div>${s.view()}`;
+  document.getElementById('life-count').textContent = `Stage ${life + 1} of ${LIFE.length}`;
+  replay(p);
+}
+function lifeGo(d) { life = (life + d + LIFE.length) % LIFE.length; renderLife(); }
+
+/* ---------- Inside Snowflake: query journey ---------- */
+const PX = 190, PW = 26, PG = 6, PY = 288;
+document.getElementById('parts').innerHTML = Array.from({ length: 14 }, (_, i) =>
+  `<rect id="mp${i}" x="${PX + i * (PW + PG)}" y="${PY}" width="${PW}" height="22" rx="3" style="fill:var(--bg-primary);stroke:var(--sf-line);stroke-width:.5;transition:all .4s"/>`).join('');
+const SF = [
+  { pos: [75, 128], layer: null, wh: false, scan: null, newp: false, title: 'dbt sends one statement', body: 'dbt opens a connection with the user, role and warehouse from profiles.yml, then sends: create or replace transient table ... dim_customers as (select ...). Nothing in Snowflake has started yet.' },
+  { pos: [628, 56], layer: 'cloud', wh: false, scan: null, newp: false, title: 'Login and role check', body: 'Cloud services confirms the user is who they say they are and checks that role TRANSFORMER can read the source objects and create objects in the target schema. If not, the query stops here with "insufficient privileges".' },
+  { pos: [628, 56], layer: 'cloud', wh: false, scan: [10, 11], newp: false, title: 'Plan the query (no warehouse needed yet)', body: 'The optimizer builds a plan and checks metadata. Every micro-partition has min and max values stored per column, so Snowflake can skip partitions that can\'t match a filter. This is called pruning. Only the highlighted partitions will be read.' },
+  { pos: [470, 170], layer: 'compute', wh: true, scan: [10, 11], newp: false, title: 'Wake the warehouse', body: 'TRANSFORMING_WH was suspended, so it auto-resumes within a few seconds. Billing starts now: per second, with a 60-second minimum each time it resumes.' },
+  { pos: [640, 260], layer: 'storage', wh: true, scan: [10, 11], newp: false, title: 'Read only what is needed', body: 'The warehouse reads only the needed columns from the unpruned micro-partitions and caches them on its local disk, so repeat reads are faster.' },
+  { pos: [470, 170], layer: 'compute', wh: true, scan: [10, 11], newp: true, title: 'Compute and write', body: 'The cooks join, aggregate and filter. The result is written as brand-new micro-partitions. Snowflake never edits a partition in place, which is why Time Travel can show you the old version.' },
+  { pos: [75, 128], layer: 'cloud', wh: 'idle', scan: null, newp: true, title: 'Done: metadata updated, result returned', body: 'Cloud services records the new table in the metadata and returns "SUCCESS" to dbt, which moves on to the next model. Once no queries are left, the warehouse auto-suspends after its idle timeout and stops costing credits.' }
+];
+let sfi = 0;
+function renderSf() {
+  const s = SF[sfi];
+  document.getElementById('packet').style.transform = `translate(${s.pos[0]}px, ${s.pos[1]}px)`;
+  ['cloud', 'compute', 'storage'].forEach(l => {
+    const g = document.getElementById('L-' + l);
+    g.classList.toggle('sel', s.layer === l);
+    g.classList.toggle('dimmed', s.layer !== null && s.layer !== l);
+  });
+  document.querySelectorAll('#cooks circle').forEach(c => {
+    c.style.fill = s.wh === true ? 'var(--sf-line)' : 'var(--bg-primary)';
+    c.style.stroke = 'var(--sf-line)'; c.style.strokeWidth = '.5'; c.style.transition = 'fill .4s';
+  });
+  document.getElementById('wh-status').textContent = s.wh === true ? 'status: running (billing per second)' : s.wh === 'idle' ? 'status: idle, suspends automatically' : 'status: suspended (costs nothing)';
+  for (let i = 0; i < 14; i++) {
+    const r = document.getElementById('mp' + i), isNew = i >= 12;
+    r.style.opacity = isNew && !s.newp ? 0 : (s.scan && !s.scan.includes(i) && !isNew ? 0.3 : 1);
+    r.style.fill = (s.scan && s.scan.includes(i)) ? 'var(--sf-line)' : isNew ? 'var(--dbt-bg)' : 'var(--bg-primary)';
+    r.style.stroke = isNew ? 'var(--dbt-line)' : 'var(--sf-line)';
+  }
+  const p = document.getElementById('sf-panel');
+  p.innerHTML = `<div class="panel-head"><span class="tag ${s.layer ? 'sf' : 'dbt'}">${s.layer ? s.layer.replace('cloud', 'cloud services').replace('compute', 'virtual warehouse') : 'dbt'}</span><h3>${s.title}</h3></div><p>${esc(s.body)}</p>`;
+  document.getElementById('sf-count').textContent = `Step ${sfi + 1} of ${SF.length}`;
+  replay(p);
+}
+function sfGo(d) { sfi = (sfi + d + SF.length) % SF.length; renderSf(); }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const PRUNE = {
+  none: { scan: MONTHS.map((_, i) => i), sql: `select sum(amount)\nfrom stg_orders;`, note: 'No filter means every partition must be read. That is fine for small tables but slow for huge ones.' },
+  mar: { scan: [2], sql: `select sum(amount)\nfrom stg_orders\nwhere order_date between '2026-03-01' and '2026-03-31';`, note: 'Only one partition has an order_date range that overlaps March, so 11 of 12 are skipped without being opened.' },
+  q4: { scan: [9, 10, 11], sql: `select sum(amount)\nfrom stg_orders\nwhere order_date >= '2026-10-01';`, note: 'Three partitions overlap Q4. This is why incremental models filter on a date: the filter lets Snowflake skip old partitions.' },
+  status: { scan: MONTHS.map((_, i) => i), sql: `select sum(amount)\nfrom stg_orders\nwhere status = 'completed';`, note: 'Completed orders exist in every month, so every partition\'s min/max range includes "completed". Nothing can be skipped. Pruning works best on columns the data is naturally ordered by, like dates.' }
+};
+function renderPrune() {
+  const k = document.getElementById('prune').value, d = PRUNE[k];
+  document.getElementById('prune-grid').innerHTML = MONTHS.map((m, i) =>
+    `<div class="part ${d.scan.includes(i) ? 'scan' : 'skip'}"><b>P${i + 1}</b>${m}</div>`).join('');
+  document.getElementById('prune-sql').innerHTML = hl(d.sql) + `\n<span class="tk-c">-- partitions scanned: ${d.scan.length} of 12</span>`;
+  document.getElementById('prune-note').textContent = d.note;
+}
+
+const WH = ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL'];
+function renderWh() {
+  const i = +document.getElementById('wh').value, cph = 2 ** i, secs = 960 / cph, billed = Math.max(60, secs);
+  document.getElementById('wh-name').textContent = WH[i];
+  document.getElementById('wh-dots').innerHTML = Array.from({ length: cph }, (_, j) => `<i style="animation-delay:${(j * 0.004).toFixed(3)}s"></i>`).join('');
+  document.getElementById('wh-cph').textContent = cph;
+  document.getElementById('wh-time').textContent = secs >= 60 ? `${+(secs / 60).toFixed(1)} min` : `${+secs.toFixed(1)} s`;
+  document.getElementById('wh-cred').textContent = (cph * billed / 3600).toFixed(2);
+  document.getElementById('wh-note').textContent = secs < 60
+    ? `The job finishes in ${+secs.toFixed(1)} s, but each resume is billed for at least 60 s, so this size costs more for no real benefit. Bigger isn't always better.`
+    : 'With ideal scaling, doubling the size halves the time and keeps the cost the same. Real jobs rarely scale perfectly, so test before you size up.';
+}
+
+/* ---------- Materializations ---------- */
+const T_STG = 'ANALYTICS_DEV.DBT_SAURAV_staging', T_MART = 'ANALYTICS_DEV.DBT_SAURAV_marts';
+const MAT = {
+  view: { model: 'stg_orders', get: 'A view object. It stores only the query, not the data. Every time someone reads it, the SELECT runs again.', use: 'Staging models, light transformations, and anything that must always be current.', m: [3, 1, 3, 1],
+    sql: () => `create or replace view ${T_STG}.stg_orders as (\n    select id as order_id, customer_id, order_date::date as order_date,\n           lower(status) as status, round(amount_cents / 100, 2) as amount\n    from RAW.SHOP.orders\n);` },
+  table: { model: 'dim_customers', get: 'A real table with the results stored. dbt-snowflake makes it transient by default, which skips fail-safe storage and lowers cost. It is rebuilt from scratch on every run.', use: 'Marts that dashboards query often, as long as a full rebuild finishes in reasonable time.', m: [2, 3, 1, 2],
+    sql: () => `create or replace transient table ${T_MART}.dim_customers as (\n    select c.customer_id, c.first_name, c.signup_date,\n           coalesce(o.order_count, 0) as order_count,\n           coalesce(o.lifetime_value, 0) as lifetime_value\n    from ${T_STG}.stg_customers c\n    left join ... o on c.customer_id = o.customer_id\n);` },
+  incremental: { model: 'fct_daily_revenue', get: 'A real table. The first run builds it in full. Every later run builds only the new rows and MERGEs them in, so history isn\'t reprocessed.', use: 'Large, growing event or fact tables where a full rebuild would be slow or expensive.', m: [3, 3, 1, 3],
+    sql: run => run === 'first'
+      ? `-- is_incremental() is false: the table doesn't exist yet, so build it in full\ncreate or replace transient table ${T_MART}.fct_daily_revenue as (\n    select order_date, count(*) as orders, sum(amount) as revenue\n    from ${T_STG}.stg_orders\n    where status = 'completed'\n    group by order_date\n);`
+      : `-- step 1: is_incremental() is true, so build ONLY the new rows\ncreate or replace temporary view ${T_MART}.fct_daily_revenue__dbt_tmp as (\n    select order_date, count(*) as orders, sum(amount) as revenue\n    from ${T_STG}.stg_orders\n    where status = 'completed'\n      and order_date >= (select max(order_date) from ${T_MART}.fct_daily_revenue)\n    group by order_date\n);\n\n-- step 2: merge them into the existing table using unique_key\nmerge into ${T_MART}.fct_daily_revenue as DBT_INTERNAL_DEST\nusing ${T_MART}.fct_daily_revenue__dbt_tmp as DBT_INTERNAL_SOURCE\n    on DBT_INTERNAL_SOURCE.order_date = DBT_INTERNAL_DEST.order_date\nwhen matched then update set\n    orders = DBT_INTERNAL_SOURCE.orders,\n    revenue = DBT_INTERNAL_SOURCE.revenue\nwhen not matched then insert (order_date, orders, revenue)\n    values (DBT_INTERNAL_SOURCE.order_date, DBT_INTERNAL_SOURCE.orders,\n            DBT_INTERNAL_SOURCE.revenue);` },
+  ephemeral: { model: 'int_cust_orders', get: 'Nothing. No object is created in Snowflake. dbt pastes the SQL into every model that ref()s it, as a CTE.', use: 'Small helper logic you want to keep in a separate file but never need to query directly.', m: [3, 1, 3, 1],
+    sql: () => `-- int_cust_orders is never created. Its SQL is pasted into dim_customers:\ncreate or replace transient table ${T_MART}.dim_customers as (\n    with __dbt__cte__int_cust_orders as (\n        select customer_id, count(*) as order_count,\n               min(order_date) as first_order_date, sum(amount) as lifetime_value\n        from ${T_STG}.stg_orders\n        where status = 'completed'\n        group by customer_id\n    )\n    select c.customer_id, c.first_name, ...\n    from ${T_STG}.stg_customers c\n    left join __dbt__cte__int_cust_orders o on c.customer_id = o.customer_id\n);` }
+};
+const METERS = ['Quick to build', 'Quick to query', 'Saves storage', 'Handles big data'];
+let mat = 'view', run = 'first';
+function renderMat() {
+  document.getElementById('mat-btns').innerHTML = Object.keys(MAT).map(k =>
+    `<button class="pillbtn ${k === mat ? 'on' : ''}" onclick="mat='${k}';renderMat()">materialized='${k}'</button>`).join('');
+  document.getElementById('inc-toggle').style.display = mat === 'incremental' ? 'flex' : 'none';
+  document.querySelectorAll('#inc-toggle .pillbtn').forEach(b => b.classList.toggle('on', b.dataset.run === run));
+  const d = MAT[mat], p = document.getElementById('mat-panel');
+  const scores = mat === 'incremental' && run === 'first' ? [1, 3, 1, 3] : d.m;
+  p.innerHTML = `<div class="panel-head"><span class="tag dbt">${mat}</span><span class="mono small">example: ${d.model}</span></div>
+    <div class="grid2"><div><div class="label">what you get in snowflake</div><p>${esc(d.get)}</p>
+      <div class="label" style="margin-top:12px">use it for</div><p>${esc(d.use)}</p></div>
+      <div><div class="label">trade-offs</div>${METERS.map((m, i) =>
+        `<div class="meter"><span>${m}</span><span class="bar">${[0, 1, 2].map(j => `<i class="${j < scores[i] ? 'f' : ''}"></i>`).join('')}</span></div>`).join('')}</div></div>
+    <div class="label" style="margin-top:14px">sql that snowflake receives</div>${code(d.sql(run))}`;
+  replay(p);
+}
+document.querySelectorAll('#inc-toggle .pillbtn').forEach(b => b.onclick = () => { run = b.dataset.run; renderMat(); });
+
+/* ---------- Roles and environments ---------- */
+const TARGETS = {
+  dev: { db: 'ANALYTICS_DEV', schema: 'DBT_SAURAV', wh: 'TRANSFORMING_WH', user: 'SAURAV', note: 'Everyone gets a personal schema in dev, so you can break things freely without affecting teammates or dashboards.' },
+  prod: { db: 'ANALYTICS', schema: 'PROD', wh: 'TRANSFORMING_WH', user: 'DBT_PROD_USER', note: 'Production runs on a schedule (dbt Cloud, Airflow, CI/CD) as a service user, not as a person. Dashboards only ever read from here.' }
+};
+let tgt = 'dev';
+function renderTarget() {
+  document.querySelectorAll('[data-target]').forEach(b => b.classList.toggle('on', b.dataset.target === tgt));
+  const t = TARGETS[tgt];
+  document.getElementById('target-view').innerHTML = `<div class="grid2" style="margin-top:12px"><div>${code(`target: ${tgt}\noutputs:\n  ${tgt}:\n    type: snowflake\n    user: ${t.user}\n    role: TRANSFORMER\n    warehouse: ${t.wh}\n    database: ${t.db}\n    schema: ${t.schema}`, 'yml')}</div>
+    <div><div class="label">where your models land</div><div class="land" style="grid-template-columns:1fr">
+      <div><span>stg_orders, stg_customers (+schema: staging)</span>${t.db}.${t.schema}_STAGING</div>
+      <div><span>dim_customers, fct_daily_revenue (+schema: marts)</span>${t.db}.${t.schema}_MARTS</div></div>
+      <p class="small" style="margin-top:10px">${t.note}</p>
+      <p class="small" style="margin-top:6px">By default dbt joins the target schema and the custom schema with an underscore. Many teams override the generate_schema_name macro so prod uses clean names like ANALYTICS.MARTS.</p></div></div>`;
+  replay(document.getElementById('target-view'));
+}
+document.querySelectorAll('[data-target]').forEach(b => b.onclick = () => { tgt = b.dataset.target; renderTarget(); });
+
+const ROLES = {
+  LOADER: { who: 'Ingestion tool (Fivetran, Snowpipe)', can: 'writes RAW only', why: 'The loader only needs to put raw data in. It cannot touch the models dbt builds.',
+    sql: `create role LOADER;\ngrant usage on warehouse LOADING_WH to role LOADER;\ngrant usage, create schema on database RAW to role LOADER;` },
+  TRANSFORMER: { who: 'dbt', can: 'reads RAW, builds ANALYTICS', why: 'dbt needs to read raw data and create views and tables, but only in ANALYTICS. If a bug or a bad model slips through, it can\'t damage RAW or anything else in the account. This is the least-privilege principle, and it keeps dbt\'s compute costs on a warehouse you can track separately.',
+    sql: `create role TRANSFORMER;\ngrant usage on warehouse TRANSFORMING_WH to role TRANSFORMER;\n\n-- read-only on raw data\ngrant usage on database RAW to role TRANSFORMER;\ngrant usage on all schemas in database RAW to role TRANSFORMER;\ngrant select on all tables in database RAW to role TRANSFORMER;\ngrant select on future tables in database RAW to role TRANSFORMER;\n\n-- free to build in ANALYTICS\ngrant usage, create schema on database ANALYTICS to role TRANSFORMER;\n\ngrant role TRANSFORMER to user DBT_PROD_USER;` },
+  REPORTER: { who: 'BI tools and analysts', can: 'reads marts only', why: 'Dashboards only see the final, tested marts. They never see messy raw data or half-built staging models.',
+    sql: `create role REPORTER;\ngrant usage on warehouse REPORTING_WH to role REPORTER;\ngrant usage on database ANALYTICS to role REPORTER;\ngrant usage on schema ANALYTICS.MARTS to role REPORTER;\ngrant select on all tables in schema ANALYTICS.MARTS to role REPORTER;\ngrant select on future tables in schema ANALYTICS.MARTS to role REPORTER;` }
+};
+let role = 'TRANSFORMER';
+function renderRoles() {
+  document.getElementById('roles').innerHTML = Object.entries(ROLES).map(([k, r]) =>
+    `<button class="role ${k === role ? 'on' : ''}" onclick="role='${k}';renderRoles()"><b>${k}</b>${r.who}<br><span class="small">${r.can}</span></button>`).join('');
+  const r = ROLES[role], v = document.getElementById('role-view');
+  v.innerHTML = `<p>${esc(r.why)}</p><div style="margin-top:10px">${code(r.sql)}</div>`;
+  replay(v);
+}
+
+/* ---------- Quiz ---------- */
+const QUIZ = [
+  { q: 'Where is your data actually stored?', o: ['Inside dbt', 'In Snowflake\'s storage layer', 'In the target/ folder'], a: 1, why: 'dbt holds no data. It only sends SQL. Snowflake stores everything as micro-partitions.' },
+  { q: 'Which file tells dbt how to connect to Snowflake?', o: ['dbt_project.yml', 'schema.yml', 'profiles.yml'], a: 2, why: 'profiles.yml holds the account, user, role, warehouse, database and schema. It lives in ~/.dbt, outside the repo.' },
+  { q: 'What does {{ ref(\'stg_orders\') }} do?', o: ['Copies stg_orders into a new table', 'Points to the stg_orders model and tells dbt to build it first', 'Runs a data test'], a: 1, why: 'ref() resolves to the full object name AND creates the dependency that builds the DAG.' },
+  { q: 'A model has materialized=\'view\'. What does Snowflake receive?', o: ['create or replace view ... as (select ...)', 'merge into ...', 'Nothing, the SQL is pasted into other models'], a: 0, why: 'A view stores only the query. Option 3 describes ephemeral.' },
+  { q: 'Which Snowflake layer actually runs your SQL?', o: ['Cloud services', 'Virtual warehouse', 'Storage'], a: 1, why: 'Warehouses provide the compute. Cloud services plans the query and checks permissions. Storage holds the data.' },
+  { q: 'On its second run, what does an incremental model do?', o: ['Drops and rebuilds the whole table', 'Builds only new rows and merges them in', 'Creates a view'], a: 1, why: 'is_incremental() becomes true, the filter limits the rows, and dbt MERGEs them using unique_key.' },
+  { q: 'Why give dbt its own TRANSFORMER role?', o: ['Roles make queries run faster', 'Least privilege: dbt can read RAW and build ANALYTICS, nothing more', 'Snowflake requires one role per tool'], a: 1, why: 'A dedicated role limits the damage a bug can do and keeps access easy to audit.' }
+];
+let score = 0;
+function renderQuiz() {
+  score = 0;
+  document.getElementById('score').textContent = `0 / ${QUIZ.length}`;
+  document.getElementById('quiz').innerHTML = QUIZ.map((x, i) => `<div class="card q" id="q${i}"><div class="label">question ${i + 1}</div><div>${esc(x.q)}</div>
+    <div class="opts">${x.o.map((o, j) => `<button onclick="answer(${i},${j})">${esc(o)}</button>`).join('')}</div><div class="why"></div></div>`).join('');
+}
+function answer(i, j) {
+  const card = document.getElementById('q' + i), btns = card.querySelectorAll('.opts button'), x = QUIZ[i];
+  btns.forEach((b, k) => { b.disabled = true; if (k === x.a) b.classList.add('right'); });
+  if (j === x.a) score++; else btns[j].classList.add('wrong');
+  card.querySelector('.why').textContent = (j === x.a ? 'Correct. ' : 'Not quite. ') + x.why;
+  document.getElementById('score').textContent = `${score} / ${QUIZ.length}`;
+}
+
+/* ---------- Chapter navigation ---------- */
+const CH = [['ch-big', 'Big picture'], ['ch-files', 'Project files'], ['ch-run', 'dbt run'], ['ch-sf', 'Inside Snowflake'],
+  ['ch-layers', 'Data layers'], ['ch-mat', 'Materializations'], ['ch-sec', 'Roles and envs'], ['ch-quiz', 'Quiz']];
+let cur = 0;
+function goCh(i) {
+  cur = Math.max(0, Math.min(CH.length - 1, i));
+  document.getElementById('nav').innerHTML = CH.map(([, n], k) => `<button class="${k === cur ? 'on' : ''}" onclick="goCh(${k})"><span class="n">${k + 1}</span>${n}</button>`).join('');
+  CH.forEach(([id], k) => document.getElementById(id).classList.toggle('active', k === cur));
+  document.getElementById('prev-ch').style.visibility = cur === 0 ? 'hidden' : 'visible';
+  document.getElementById('next-ch').style.visibility = cur === CH.length - 1 ? 'hidden' : 'visible';
+  if (CH[cur][0] === 'ch-run') renderLife();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+selectBig('project');
+renderTree('models/staging/stg_orders.sql');
+renderLife();
+renderSf();
+renderPrune();
+renderWh();
+renderDag('dim_customers');
+renderMat();
+renderTarget();
+renderRoles();
+renderQuiz();
+goCh(0);
+</script>
+</body>
+</html>
